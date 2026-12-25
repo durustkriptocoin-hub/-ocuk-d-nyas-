@@ -1,0 +1,52 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Klasorleri duzenle
+        run: |
+          mkdir -p scenes scripts assets build
+          if [ -f Main.tscn ]; then mv Main.tscn scenes/; fi
+          if [ -f main.gd ]; then mv main.gd scripts/; fi
+          if ls *.glb >/dev/null 2>&1; then mv *.glb assets/; fi
+      - name: Android SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" >/dev/null
+      - name: Godot indir
+        run: |
+          U=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          wget -q $U/Godot_v4.3-stable_linux.x86_64.zip $U/Godot_v4.3-stable_export_templates.tpz
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip -d $RUNNER_TEMP
+          unzip -q Godot_v4.3-stable_export_templates.tpz -d $RUNNER_TEMP
+          mkdir -p ~/.local/share/godot/export_templates
+          mv $RUNNER_TEMP/templates ~/.local/share/godot/export_templates/4.3.stable
+          rm Godot_v4.3-stable_*
+      - name: Imza anahtari ve ayarlar
+        run: |
+          keytool -genkeypair -keystore $RUNNER_TEMP/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+          mkdir -p ~/.config/godot
+          printf '%s\n' '[gd_resource type="EditorSettings" format=3]' '' '[resource]' \
+            "export/android/java_sdk_path = \"$JAVA_HOME\"" \
+            "export/android/android_sdk_path = \"$ANDROID_HOME\"" \
+            "export/android/debug_keystore = \"$RUNNER_TEMP/debug.keystore\"" \
+            'export/android/debug_keystore_user = "androiddebugkey"' \
+            'export/android/debug_keystore_pass = "android"' > ~/.config/godot/editor_settings-4.3.tres
+      - name: APK olustur
+        run: |
+          G=$RUNNER_TEMP/Godot_v4.3-stable_linux.x86_64
+          $G --headless --import
+          $G --headless --export-debug "Android APK" build/CocuklarinMacerasi.apk
+          test -f build/CocuklarinMacerasi.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cocuklarin-Macerasi-Android-APK
+          path: build/CocuklarinMacerasi.apk
